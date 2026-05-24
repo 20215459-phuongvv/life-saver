@@ -1,0 +1,31 @@
+{
+  "mcpServers": {
+    "ctx": {
+      "command": "C:\\Users\\Admin\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\ctx.EXE",
+      "args": [
+        "mcp",
+        "--backend",
+        "aws-docs:uv tool run --from awslabs.aws-documentation-mcp-server@latest awslabs.aws-documentation-mcp-server.exe",
+        "--backend",
+        "browserbase:npx mcp-remote https://mcp.browserbase.com/mcp"
+      ],
+      "env": {
+        "FASTMCP_LOG_LEVEL": "ERROR"
+      },
+      "disabled": false,
+      "autoApprove": [
+        "ctx_read_file",
+        "ctx_run_command",
+        "ctx_compress",
+        "ctx_expand_ref",
+        "ctx_stats",
+        "aws-docs_get_tool_schema",
+        "aws-docs_list_tools",
+        "aws-docs_invoke_tool",
+        "aws-docs_get_tool_schema",
+        "browserbase_list_tools",
+        "browserbase_invoke_tool"
+      ]
+    }
+  }
+}

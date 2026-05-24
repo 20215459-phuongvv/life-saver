@@ -1,0 +1,15 @@
+{
+  "name": "ctx compress",
+  "version": "1.0.0",
+  "description": "Compress shell command output through ctx to reduce AI context tokens",
+  "when": {
+    "type": "preToolUse",
+    "toolTypes": [
+      "shell"
+    ]
+  },
+  "then": {
+    "type": "runCommand",
+    "command": "ctx hook kiro"
+  }
+}

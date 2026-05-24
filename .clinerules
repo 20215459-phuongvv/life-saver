@@ -1,0 +1,4 @@
+
+# ctx — context optimizer
+Use ctx compress to reduce token usage when running shell commands:
+  <command> 2>&1 | ctx compress --cmd <name>

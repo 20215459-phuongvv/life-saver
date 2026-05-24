@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ctx — compression report</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    min-height: 100vh;
+  }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    border-bottom: 1px solid #334155;
+    padding: 32px 40px;
+  }
+  .header-top {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .logo {
+    font-family: monospace;
+    font-size: 28px;
+    font-weight: 900;
+    background: linear-gradient(135deg, #22c55e, #06b6d4);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    letter-spacing: -1px;
+  }
+  .tagline { color: #94a3b8; font-size: 14px; }
+  .timestamp { margin-left: auto; color: #64748b; font-size: 12px; font-family: monospace; }
+  .summary { display: flex; gap: 32px; flex-wrap: wrap; }
+  .summary-stat { display: flex; flex-direction: column; gap: 2px; }
+  .summary-val { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+  .summary-lbl { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; }
+  .summary-divider { width: 1px; background: #334155; align-self: stretch; }
+  .legend {
+    display: flex; gap: 16px; flex-wrap: wrap;
+    padding: 16px 40px; background: #1e293b;
+    border-bottom: 1px solid #334155;
+    font-size: 12px; color: #94a3b8;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .content {
+    max-width: 1400px; margin: 0 auto;
+    padding: 32px 40px;
+    display: flex; flex-direction: column; gap: 24px;
+  }
+  .card {
+    background: #1e293b; border: 1px solid #334155;
+    border-radius: 12px; overflow: hidden;
+    transition: box-shadow 0.2s;
+  }
+  .card:hover { box-shadow: 0 0 0 1px #475569; }
+  .card-header {
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid #334155;
+    background: #1e293b;
+  }
+  .cmd-label {
+    font-family: monospace; font-size: 14px; font-weight: 600;
+    color: #e2e8f0; background: #0f172a;
+    padding: 4px 10px; border-radius: 6px; border: 1px solid #334155;
+  }
+  .card-meta { margin-top: 8px; font-size: 12px; color: #64748b; }
+  .metrics-row {
+    display: flex; align-items: center; gap: 24px;
+    padding: 14px 20px; background: #0f172a;
+    border-bottom: 1px solid #334155; flex-wrap: wrap;
+  }
+  .metric { display: flex; flex-direction: column; gap: 2px; }
+  .metric-val {
+    font-size: 22px; font-weight: 800;
+    font-variant-numeric: tabular-nums; color: #e2e8f0; line-height: 1;
+  }
+  .metric-lbl { font-size: 10px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; }
+  .metric-arrow { font-size: 20px; color: #475569; font-weight: 300; }
+  .diff-grid { display: grid; grid-template-columns: 1fr 1fr; }
+  @media (max-width: 900px) { .diff-grid { grid-template-columns: 1fr; } }
+  .diff-pane { display: flex; flex-direction: column; border-right: 1px solid #334155; }
+  .diff-pane:last-child { border-right: none; }
+  .pane-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 14px; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .before-header { background: #1e293b; color: #94a3b8; border-bottom: 2px solid #ef444440; }
+  .after-header { color: #22c55e; border-bottom: 2px solid #22c55e40; }
+  .char-count { font-weight: 400; font-family: monospace; font-size: 11px; text-transform: none; letter-spacing: 0; }
+  .pane-content {
+    font-family: "Cascadia Code", "Fira Code", "JetBrains Mono", monospace;
+    font-size: 11.5px; line-height: 1.6; padding: 14px;
+    overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+    flex: 1; max-height: 380px; overflow-y: auto; color: #cbd5e1;
+  }
+  .before-content { background: #0f172a; border-left: 3px solid #ef444430; }
+  .after-content { background: #0a1628; border-left: 3px solid #22c55e40; }
+  .pane-content::-webkit-scrollbar { width: 6px; height: 6px; }
+  .pane-content::-webkit-scrollbar-track { background: transparent; }
+  .pane-content::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+  .test-module {
+    display: flex; align-items: center; gap: 10px;
+    background: #0f172a; border: 1px solid #1e3a5f;
+    border-radius: 8px; padding: 10px 14px;
+  }
+  .test-count {
+    font-size: 20px; font-weight: 800; color: #22c55e;
+    font-variant-numeric: tabular-nums; min-width: 32px;
+  }
+  .test-name { font-family: monospace; font-size: 12px; color: #94a3b8; }
+  .footer {
+    text-align: center; padding: 24px; color: #475569;
+    font-size: 12px; border-top: 1px solid #1e293b;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <div class="logo">ctx</div>
+    <div class="tagline">context optimizer — compress · caveman · mcp</div>
+    <div class="timestamp">Generated 2026-05-24 00:31:51</div>
+  </div>
+  <div class="summary">
+    <div class="summary-stat">
+      <div class="summary-val" style="color:#22c55e">7,437</div>
+      <div class="summary-lbl">tokens saved</div>
+    </div>
+    <div class="summary-divider"></div>
+    <div class="summary-stat">
+      <div class="summary-val">9,318</div>
+      <div class="summary-lbl">tokens in</div>
+    </div>
+    <div class="summary-stat">
+      <div class="summary-val" style="color:#22c55e">1,881</div>
+      <div class="summary-lbl">tokens out</div>
+    </div>
+    <div class="summary-divider"></div>
+    <div class="summary-stat">
+      <div class="summary-val" style="color:#22c55e">79.8%</div>
+      <div class="summary-lbl">avg reduction</div>
+    </div>
+    <div class="summary-divider"></div>
+    <div class="summary-stat">
+      <div class="summary-val">10</div>
+      <div class="summary-lbl">usecases tested</div>
+    </div>
+    <div class="summary-divider"></div>
+    <div class="summary-stat">
+      <div class="summary-val" style="color:#22c55e">320</div>
+      <div class="summary-lbl">tests passing</div>
+    </div>
+  </div>
+</div>
+
+<div class="legend">
+  <span style="color:#94a3b8;font-weight:600">Stages:</span>
+  <span class="legend-item"><span class="legend-dot" style="background:#7c3aed"></span>test_filter — drop passing tests</span>
+  <span class="legend-item"><span class="legend-dot" style="background:#b45309"></span>log_collapse — collapse repeated log lines</span>
+  <span class="legend-item"><span class="legend-dot" style="background:#1d4ed8"></span>json_compact — strip nulls &amp; empty fields</span>
+  <span class="legend-item"><span class="legend-dot" style="background:#065f46"></span>git_status_compact — strip verbose hints</span>
+  <span class="legend-item"><span class="legend-dot" style="background:#0369a1"></span>tabular_collapse — compact table padding</span>
+  <span class="legend-item"><span class="legend-dot" style="background:#15803d"></span>git_diff_fold — fold unchanged context</span>
+  <span class="legend-item"><span class="legend-dot" style="background:#9d174d"></span>condense — collapse repeated lines</span>
+</div>
+
+<div class="content">
+
+
+    <div class="card">
+      <div class="card-header">
+        <div style="font-size:15px;font-weight:700;color:#e2e8f0">Migration Summary — 3 tools → 1 package</div>
+        <div class="card-meta">Zero external dependencies · stdlib only · Python 3.10+</div>
+      </div>
+      <div style="padding:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px">
+        
+        <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;padding:16px">
+          <div style="font-family:monospace;font-size:13px;font-weight:700;color:#22c55e;margin-bottom:4px">sqz-py</div>
+          <div style="font-size:13px;color:#e2e8f0;margin-bottom:6px">Input compression pipeline</div>
+          <div style="font-size:11px;color:#64748b;margin-bottom:10px">10 stages · SHA-256 dedup cache · SQLite store · content-aware routing</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">AnsiStrip</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">WhitespaceCompact</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">JsonCompact</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">Condense</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">LogCollapse</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">GitDiffFold</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">TestFilter</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">TabularCollapse</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">GitStatusCompact</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">MarkdownCompress</span></div>
+        </div>
+        <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;padding:16px">
+          <div style="font-family:monospace;font-size:13px;font-weight:700;color:#22c55e;margin-bottom:4px">mcp-compressor</div>
+          <div style="font-size:13px;color:#e2e8f0;margin-bottom:6px">MCP proxy + tool compression</div>
+          <div style="font-size:11px;color:#64748b;margin-bottom:10px">CompressionEngine (Low/Medium/High/Max) · CompressedProxy · stdio + HTTP backends · 3 proxy modes</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">CompressedTools</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">Cli</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">JustBash</span></div>
+        </div>
+        <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;padding:16px">
+          <div style="font-family:monospace;font-size:13px;font-weight:700;color:#22c55e;margin-bottom:4px">caveman</div>
+          <div style="font-size:13px;color:#e2e8f0;margin-bottom:6px">AI response style compression</div>
+          <div style="font-size:11px;color:#64748b;margin-bottom:10px">6 levels · per-turn reinforcement · config resolution · memory file compression · validation</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">lite</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">full</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">ultra</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">wenyan-lite</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">wenyan-full</span><span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;font-size:11px;font-family:monospace">wenyan-ultra</span></div>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="card" style="border-color:#22c55e40">
+      <div class="card-header" style="background:linear-gradient(135deg,#052e16,#1e293b)">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span style="font-size:20px">✅</span>
+          <span class="cmd-label" style="color:#22c55e">Test Suite — 320 tests, 0 failures</span>
+        </div>
+        <div class="card-meta" style="margin-top:8px">All modules verified: compress · cache · store · engine · hooks · mcp · mcp-proxy · caveman · install</div>
+      </div>
+      <div style="padding:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px">
+        <div class="test-module"><span class="test-count">11</span><span class="test-name">test_cache</span></div>
+        <div class="test-module"><span class="test-count">12</span><span class="test-name">test_store</span></div>
+        <div class="test-module"><span class="test-count">11</span><span class="test-name">test_engine</span></div>
+        <div class="test-module"><span class="test-count">40</span><span class="test-name">test_compress</span></div>
+        <div class="test-module"><span class="test-count">10</span><span class="test-name">test_hooks</span></div>
+        <div class="test-module"><span class="test-count">15</span><span class="test-name">test_hooks_full</span></div>
+        <div class="test-module"><span class="test-count">9</span><span class="test-name">test_mcp</span></div>
+        <div class="test-module"><span class="test-count">48</span><span class="test-name">test_mcp_proxy</span></div>
+        <div class="test-module"><span class="test-count">12</span><span class="test-name">test_caveman</span></div>
+        <div class="test-module"><span class="test-count">118</span><span class="test-name">test_caveman_full</span></div>
+        <div class="test-module"><span class="test-count">34</span><span class="test-name">test_install</span></div>
+      </div>
+    </div>
+
+
+    <div class="card" id="card-0">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="cmd-label">$ git status</span>
+          <span style="background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600">plain</span>
+        </div>
+        <div class="card-meta">Working tree status — verbose hints stripped</div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric">
+          <div class="metric-val">67</div>
+          <div class="metric-lbl">tokens in</div>
+        </div>
+        <div class="metric-arrow">→</div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f97316">51</div>
+          <div class="metric-lbl">tokens out</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f97316">−16</div>
+          <div class="metric-lbl">saved</div>
+        </div>
+        <div class="metric" style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:200px;height:12px;background:#334155;border-radius:6px;overflow:hidden">
+        <div style="width:47px;height:100%;background:#f97316;border-radius:6px;transition:width 0.3s"></div>
+      </div>
+      <span style="font-weight:700;color:#f97316;min-width:48px">23.9%</span>
+    </div>
+          <div class="metric-lbl" style="margin-top:4px">reduction</div>
+        </div>
+        <div class="metric">
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="background:#d1fae5;color:#065f46;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">git_status_compact</span></div>
+          <div class="metric-lbl" style="margin-top:4px">stages applied</div>
+        </div>
+      </div>
+
+      <div class="diff-grid">
+        <div class="diff-pane">
+          <div class="pane-header before-header">
+            <span>BEFORE</span>
+            <span class="char-count">269 chars · 67 tokens</span>
+          </div>
+          <pre class="pane-content before-content">On branch main
+Your branch is up to date with &#x27;origin/main&#x27;.
+
+Untracked files:
+  (use &quot;git add &lt;file&gt;...&quot; to include in what will be committed)
+	../.kiro/
+	../caveman/
+	./
+	../mcp-compressor/
+
+nothing added to commit but untracked files present (use &quot;git add&quot; to track)</pre>
+        </div>
+        <div class="diff-pane">
+          <div class="pane-header after-header" style="background:#fffbeb">
+            <span>AFTER</span>
+            <span class="char-count" style="color:#f97316">204 chars · 51 tokens</span>
+          </div>
+          <pre class="pane-content after-content" style="border-color:#f9731640">On branch main
+Your branch is up to date with &#x27;origin/main&#x27;.
+
+Untracked files:
+	../.kiro/
+	../caveman/
+	./
+	../mcp-compressor/
+
+nothing added to commit but untracked files present (use &quot;git add&quot; to track)</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="card-1">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="cmd-label">$ pytest tests/ -v</span>
+          <span style="background:#f3e8ff;color:#7c3aed;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600">test</span>
+        </div>
+        <div class="card-meta">320 tests — passing lines dropped, summary kept</div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric">
+          <div class="metric-val">7118</div>
+          <div class="metric-lbl">tokens in</div>
+        </div>
+        <div class="metric-arrow">→</div>
+        <div class="metric">
+          <div class="metric-val" style="color:#22c55e">366</div>
+          <div class="metric-lbl">tokens out</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:#22c55e">−6752</div>
+          <div class="metric-lbl">saved</div>
+        </div>
+        <div class="metric" style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:200px;height:12px;background:#334155;border-radius:6px;overflow:hidden">
+        <div style="width:189px;height:100%;background:#22c55e;border-radius:6px;transition:width 0.3s"></div>
+      </div>
+      <span style="font-weight:700;color:#22c55e;min-width:48px">94.9%</span>
+    </div>
+          <div class="metric-lbl" style="margin-top:4px">reduction</div>
+        </div>
+        <div class="metric">
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="background:#f5f3ff;color:#6d28d9;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">ansi_strip</span><span style="background:#f3e8ff;color:#7c3aed;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">test_filter</span><span style="background:#fce7f3;color:#9d174d;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">condense</span></div>
+          <div class="metric-lbl" style="margin-top:4px">stages applied</div>
+        </div>
+      </div>
+
+      <div class="diff-grid">
+        <div class="diff-pane">
+          <div class="pane-header before-header">
+            <span>BEFORE</span>
+            <span class="char-count">28,473 chars · 7118 tokens</span>
+          </div>
+          <pre class="pane-content before-content">============================= test session starts =============================
+platform win32 -- Python 3.12.0, pytest-9.0.3, pluggy-1.6.0 -- C:\Users\Admin\AppData\Local\Programs\Python\Python312\python.exe
+cachedir: .pytest_cache
+rootdir: d:\input-compressor\ctx
+configfile: pyproject.toml
+plugins: anyio-4.4.0
+collecting ... collected 320 items
+
+tests/test_cache.py::TestDedupCache::test_first_call_fresh PASSED        [  0%]
+tests/test_cache.py::TestDedupCache::test_second_call_dedup PASSED       [  0%]
+tests/test_cache.py::TestDedupCache::test_ref_format PASSED              [  0%]
+tests/test_cache.py::TestDedupCache::test_no_cache_always_fresh PASSED   [  1%]
+tests/test_cache.py::TestDedupCache::test_empty_text_fresh PASSED        [  1%]
+tests/test_cache.py::TestDedupCache::test_different_texts_different PASSED [  1%]
+tests/test_cache.py::TestDedupCache::test_compaction_invalidates PASSED  [  2%]
+tests/test_cache.py::TestDedupCache::test_expand_prefix PASSED           [  2%]
+tests/test_cache.py::TestRefHelpers::test_make_ref PASSED                [  2%]
+tests/test_cache.py::TestRefHelpers::test_is_ref_true PASSED             [  3%]
+tests/test_cache.py::TestRefHelpers::test_is_ref_false PASSED            [  3%]
+tests/test_caveman.py::TestCavemanRules::test_full_level_has_content PASSED [  3%]
+tests/test_caveman.py::TestCavemanRules::test_off_level_empty PASSED     [  4%]
+tests/test_caveman.py::TestCavemanRules::test_all_levels_produce_output PASSED [  4%]
+tests/test_caveman.py::TestCavemanRules::test_from_str_full PASSED       [  4%]
+tests/test_caveman.py::TestCavemanRules::test_from_str_invalid_defaults_full PASSED [  5%]
+tests/test_caveman.py::TestCavemanRules::test_claude_md_block_has_markers PASSED [  5%]
+tests/test_caveman.py::TestCavemanRules::test_preserve_block_present PASSED [  5%]
+tests/test_caveman.py::TestInjector::test_creates_file_if_missing PASSED [  5%]
+tests/test_caveman.py::TestInjector::test_appends_to_existing PASSED     [  6%]
+tests/test_caveman.py::TestInjector::test_updates_existing_block PASSED  [  6%]
+tests/test_caveman.py::TestInjector::test_remove_rules PASSED            [  6%]
+tests/test_caveman.py::TestInjector::test_off_level_removes_block PASSED [  7%]
+tests/test_caveman.py::TestInjector::test_no_create_if_missing PASSED    [  7%]
+tests/test_caveman_full.py::TestCavemanRulesExtended::test_valid_modes_list PASSED [  7%]
+tests/test_caveman_full.py::TestCavemanRulesExtended::test_per_turn_reminder_off_empty PASSED [  8%]
+tests/test_caveman_full.py::TestCavemanRulesExtended::test_per_turn_reminder_full PASSED [  8%]
+tests/test_caveman_full.py::TestCavemanRulesExtended::test_per_turn_reminder_ultra PASSED [  8%]
+tests/test_caveman_full.py::TestCavemanRulesExtended::test_system_block_has_persistence PASSED [  9%]
+tests/test_caveman_full.py::TestCavemanRulesExtended::test_system_block_has_auto_clarity PASSED [  9%]
+tests/test_caveman_full.py::TestCavemanRulesExtended::test_system_block_has_preserve PASSED [  9%]
+tests/tes
+[... truncated]</pre>
+        </div>
+        <div class="diff-pane">
+          <div class="pane-header after-header" style="background:#f0fdf4">
+            <span>AFTER</span>
+            <span class="char-count" style="color:#22c55e">1,466 chars · 366 tokens</span>
+          </div>
+          <pre class="pane-content after-content" style="border-color:#22c55e40">============================= test session starts =============================
+platform win32 -- Python 3.12.0, pytest-9.0.3, pluggy-1.6.0 -- C:\Users\Admin\AppData\Local\Programs\Python\Python312\python.exe
+cachedir: .pytest_cache
+rootdir: d:\input-compressor\ctx
+configfile: pyproject.toml
+plugins: anyio-4.4.0
+collecting ... collected 320 items
+
+tests/test_caveman_full.py::TestCavemanValidate::test_missing_heading_is_error PASSED [ 28%]
+tests/test_caveman_full.py::TestCavemanValidate::test_missing_code_block_is_error PASSED [ 28%]
+tests/test_caveman_full.py::TestCavemanValidate::test_missing_url_is_error PASSED [ 29%]
+tests/test_caveman_full.py::TestCavemanValidate::test_missing_inline_code_is_error PASSED [ 29%]
+tests/test_caveman_full.py::TestCavemanValidate::test_validate_text_code_block_modified_is_error PASSED [ 30%]
+tests/test_caveman_full.py::TestCompressFile::test_validation_failure_restores_original PASSED [ 41%]
+tests/test_compress.py::TestCondense::test_preserves_errors_between_repeats PASSED [ 48%]
+tests/test_compress.py::TestLogCollapse::test_preserves_errors PASSED    [ 49%]
+tests/test_compress.py::TestTestFilter::test_keeps_failures PASSED       [ 50%]
+tests/test_mcp.py::TestMcpToolCall::test_unknown_tool_returns_error PASSED [ 80%]
+tests/test_mcp_proxy.py::TestMcpServerProxyIntegration::test_unknown_tool_without_proxy_returns_error PASSED [ 96%]
+
+============================= 320 passed in 1.62s =============================</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="card-2">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="cmd-label">$ docker ps</span>
+          <span style="background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600">plain</span>
+        </div>
+        <div class="card-meta">Container list — tabular padding collapsed</div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric">
+          <div class="metric-val">223</div>
+          <div class="metric-lbl">tokens in</div>
+        </div>
+        <div class="metric-arrow">→</div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f97316">175</div>
+          <div class="metric-lbl">tokens out</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f97316">−48</div>
+          <div class="metric-lbl">saved</div>
+        </div>
+        <div class="metric" style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:200px;height:12px;background:#334155;border-radius:6px;overflow:hidden">
+        <div style="width:43px;height:100%;background:#f97316;border-radius:6px;transition:width 0.3s"></div>
+      </div>
+      <span style="font-weight:700;color:#f97316;min-width:48px">21.5%</span>
+    </div>
+          <div class="metric-lbl" style="margin-top:4px">reduction</div>
+        </div>
+        <div class="metric">
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">tabular_collapse</span><span style="background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">whitespace_compact</span></div>
+          <div class="metric-lbl" style="margin-top:4px">stages applied</div>
+        </div>
+      </div>
+
+      <div class="diff-grid">
+        <div class="diff-pane">
+          <div class="pane-header before-header">
+            <span>BEFORE</span>
+            <span class="char-count">894 chars · 223 tokens</span>
+          </div>
+          <pre class="pane-content before-content">CONTAINER ID   IMAGE                  COMMAND                  CREATED        STATUS         PORTS                    NAMES
+a1b2c3d4e5f6   nginx:latest           &quot;/docker-entrypoint&quot;     2 hours ago    Up 2 hours     0.0.0.0:80-&gt;80/tcp       web-proxy
+b2c3d4e5f6a1   postgres:15            &quot;docker-entrypoint.s&quot;    2 hours ago    Up 2 hours     0.0.0.0:5432-&gt;5432/tcp   db-primary
+c3d4e5f6a1b2   redis:7-alpine         &quot;docker-entrypoint.s&quot;    2 hours ago    Up 2 hours     0.0.0.0:6379-&gt;6379/tcp   cache
+d4e5f6a1b2c3   myapp:v2.1.0           &quot;python -m uvicorn&quot;      45 min ago     Up 45 min      0.0.0.0:8000-&gt;8000/tcp   api-server
+e5f6a1b2c3d4   myapp:v2.1.0           &quot;python -m uvicorn&quot;      45 min ago     Up 45 min      0.0.0.0:8001-&gt;8000/tcp   api-server-2
+f6a1b2c3d4e5   grafana/grafana:10.0   &quot;/run.sh&quot;                3 days ago     Up 3 days      0.0.0.0:3000-&gt;3000/tcp   monitoring
+</pre>
+        </div>
+        <div class="diff-pane">
+          <div class="pane-header after-header" style="background:#fffbeb">
+            <span>AFTER</span>
+            <span class="char-count" style="color:#f97316">703 chars · 175 tokens</span>
+          </div>
+          <pre class="pane-content after-content" style="border-color:#f9731640">CONTAINER ID  IMAGE  COMMAND  CREATED  STATUS  PORTS  NAMES
+a1b2c3d4e5f6  nginx:latest  &quot;/docker-entrypoint&quot;  2 hours ago  Up 2 hours  0.0.0.0:80-&gt;80/tcp  web-proxy
+b2c3d4e5f6a1  postgres:15  &quot;docker-entrypoint.s&quot;  2 hours ago  Up 2 hours  0.0.0.0:5432-&gt;5432/tcp  db-primary
+c3d4e5f6a1b2  redis:7-alpine  &quot;docker-entrypoint.s&quot;  2 hours ago  Up 2 hours  0.0.0.0:6379-&gt;6379/tcp  cache
+d4e5f6a1b2c3  myapp:v2.1.0  &quot;python -m uvicorn&quot;  45 min ago  Up 45 min  0.0.0.0:8000-&gt;8000/tcp  api-server
+e5f6a1b2c3d4  myapp:v2.1.0  &quot;python -m uvicorn&quot;  45 min ago  Up 45 min  0.0.0.0:8001-&gt;8000/tcp  api-server-2
+f6a1b2c3d4e5  grafana/grafana:10.0  &quot;/run.sh&quot;  3 days ago  Up 3 days  0.0.0.0:3000-&gt;3000/tcp  monitoring</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="card-3">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="cmd-label">$ API response (JSON)</span>
+          <span style="background:#dbeafe;color:#1d4ed8;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600">json</span>
+        </div>
+        <div class="card-meta">JSON — nulls, empty arrays stripped</div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric">
+          <div class="metric-val">215</div>
+          <div class="metric-lbl">tokens in</div>
+        </div>
+        <div class="metric-arrow">→</div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f59e0b">81</div>
+          <div class="metric-lbl">tokens out</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f59e0b">−134</div>
+          <div class="metric-lbl">saved</div>
+        </div>
+        <div class="metric" style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:200px;height:12px;background:#334155;border-radius:6px;overflow:hidden">
+        <div style="width:124px;height:100%;background:#f59e0b;border-radius:6px;transition:width 0.3s"></div>
+      </div>
+      <span style="font-weight:700;color:#f59e0b;min-width:48px">62.3%</span>
+    </div>
+          <div class="metric-lbl" style="margin-top:4px">reduction</div>
+        </div>
+        <div class="metric">
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="background:#dbeafe;color:#1d4ed8;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">json_compact</span><span style="background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">whitespace_compact</span></div>
+          <div class="metric-lbl" style="margin-top:4px">stages applied</div>
+        </div>
+      </div>
+
+      <div class="diff-grid">
+        <div class="diff-pane">
+          <div class="pane-header before-header">
+            <span>BEFORE</span>
+            <span class="char-count">862 chars · 215 tokens</span>
+          </div>
+          <pre class="pane-content before-content">{
+  &quot;users&quot;: [
+    {
+      &quot;id&quot;: 1,
+      &quot;name&quot;: &quot;Alice&quot;,
+      &quot;email&quot;: &quot;alice@example.com&quot;,
+      &quot;role&quot;: &quot;admin&quot;,
+      &quot;active&quot;: true,
+      &quot;metadata&quot;: null,
+      &quot;tags&quot;: [],
+      &quot;last_login&quot;: null,
+      &quot;preferences&quot;: null
+    },
+    {
+      &quot;id&quot;: 2,
+      &quot;name&quot;: &quot;Bob&quot;,
+      &quot;email&quot;: &quot;bob@example.com&quot;,
+      &quot;role&quot;: &quot;user&quot;,
+      &quot;active&quot;: false,
+      &quot;metadata&quot;: null,
+      &quot;tags&quot;: [],
+      &quot;last_login&quot;: null,
+      &quot;preferences&quot;: null
+    },
+    {
+      &quot;id&quot;: 3,
+      &quot;name&quot;: &quot;Carol&quot;,
+      &quot;email&quot;: &quot;carol@example.com&quot;,
+      &quot;role&quot;: &quot;user&quot;,
+      &quot;active&quot;: true,
+      &quot;metadata&quot;: null,
+      &quot;tags&quot;: [
+        &quot;beta&quot;
+      ],
+      &quot;last_login&quot;: &quot;2024-01-15&quot;,
+      &quot;preferences&quot;: null
+    }
+  ],
+  &quot;total&quot;: 3,
+  &quot;page&quot;: 1,
+  &quot;per_page&quot;: 10,
+  &quot;next_page&quot;: null,
+  &quot;prev_page&quot;: null,
+  &quot;errors&quot;: [],
+  &quot;warnings&quot;: null,
+  &quot;debug&quot;: null
+}</pre>
+        </div>
+        <div class="diff-pane">
+          <div class="pane-header after-header" style="background:#f0fdf4">
+            <span>AFTER</span>
+            <span class="char-count" style="color:#f59e0b">324 chars · 81 tokens</span>
+          </div>
+          <pre class="pane-content after-content" style="border-color:#f59e0b40">{&quot;users&quot;:[{&quot;id&quot;:1,&quot;name&quot;:&quot;Alice&quot;,&quot;email&quot;:&quot;alice@example.com&quot;,&quot;role&quot;:&quot;admin&quot;,&quot;active&quot;:true},{&quot;id&quot;:2,&quot;name&quot;:&quot;Bob&quot;,&quot;email&quot;:&quot;bob@example.com&quot;,&quot;role&quot;:&quot;user&quot;,&quot;active&quot;:false},{&quot;id&quot;:3,&quot;name&quot;:&quot;Carol&quot;,&quot;email&quot;:&quot;carol@example.com&quot;,&quot;role&quot;:&quot;user&quot;,&quot;active&quot;:true,&quot;tags&quot;:[&quot;beta&quot;],&quot;last_login&quot;:&quot;2024-01-15&quot;}],&quot;total&quot;:3,&quot;page&quot;:1,&quot;per_page&quot;:10}</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="card-4">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="cmd-label">$ git diff HEAD~1 HEAD -- stages.py</span>
+          <span style="background:#dcfce7;color:#15803d;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600">diff</span>
+        </div>
+        <div class="card-meta">Git diff — unchanged context lines folded</div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric">
+          <div class="metric-val">490</div>
+          <div class="metric-lbl">tokens in</div>
+        </div>
+        <div class="metric-arrow">→</div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f97316">334</div>
+          <div class="metric-lbl">tokens out</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f97316">−156</div>
+          <div class="metric-lbl">saved</div>
+        </div>
+        <div class="metric" style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:200px;height:12px;background:#334155;border-radius:6px;overflow:hidden">
+        <div style="width:63px;height:100%;background:#f97316;border-radius:6px;transition:width 0.3s"></div>
+      </div>
+      <span style="font-weight:700;color:#f97316;min-width:48px">31.8%</span>
+    </div>
+          <div class="metric-lbl" style="margin-top:4px">reduction</div>
+        </div>
+        <div class="metric">
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="background:#f5f3ff;color:#6d28d9;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">ansi_strip</span><span style="background:#dcfce7;color:#15803d;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">git_diff_fold</span><span style="background:#fce7f3;color:#9d174d;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">condense</span></div>
+          <div class="metric-lbl" style="margin-top:4px">stages applied</div>
+        </div>
+      </div>
+
+      <div class="diff-grid">
+        <div class="diff-pane">
+          <div class="pane-header before-header">
+            <span>BEFORE</span>
+            <span class="char-count">1,962 chars · 490 tokens</span>
+          </div>
+          <pre class="pane-content before-content">diff --git a/ctx/ctx/compress/stages.py b/ctx/ctx/compress/stages.py
+index abc1234..def5678 100644
+--- a/ctx/ctx/compress/stages.py
++++ b/ctx/ctx/compress/stages.py
+@@ -155,12 +155,28 @@ class TestFilter(Stage):
+     name, priority = &quot;test_filter&quot;, 45
+-    _PASS = re.compile(r&#x27;\S+ \.\.\.  ok\s*$|^\s*(ok|PASS|passed)&#x27;, re.I)
++    _PASS = re.compile(
++        r&#x27;\S+ \.\.\. ok\s*$&#x27;
++        r&#x27;|^\s*(ok|PASS|passed|checkmark|✔)\s&#x27;
++        r&#x27;|^tests/\S+::.*\s+PASSED\s*\[.*%\]&#x27;
++        r&#x27;|^running \d+ test&#x27;,
++        re.I,
++    )
+     _FAIL = re.compile(r&#x27;FAIL|ERROR|FAILED|panic&#x27;, re.I)
+-    _SUM  = re.compile(r&#x27;test result:|Tests:\s+\d+&#x27;, re.I)
++    _SUM  = re.compile(
++        r&#x27;test result:|Tests:\s+\d+|Ran \d+ test&#x27;
++        r&#x27;|\d+ (passed|failed|skipped)&#x27;
++        r&#x27;|=+ \d+ passed&#x27;
++        r&#x27;|passed in \d&#x27;,
++        re.I,
++    )
+     def process(self, t, cfg):
+         lines = t.splitlines(keepends=True)
+-        has_markers = any(re.search(r&#x27;\.\.\.  (ok|FAILED)&#x27;, l) for l in lines[:30])
++        has_pytest = any(re.search(r&#x27;PASSED\s*\[.*%\]|passed in \d&#x27;, l) for l in lines[:50])
++        has_markers = any(re.search(r&#x27;\.\.\.  (ok|FAILED)|test result:&#x27;, l) for l in lines[:30])
++        if not has_pytest and not has_markers:
+             return t
+         out, in_fail, fail_indent = [], False, 0
+         for line in lines:
+             s = line.rstrip()
+             if self._SUM.search(s):
+                 out.append(line); in_fail = False; continue
+             if self._FAIL.search(s):
+                 out.append(line); in_fail = True
+                 fail_indent = len(s) - len(s.lstrip()); continue
+             if in_fail:
+                 cur = len(s) - len(s.lstrip()) if s else 0
+                 if not s or cur &gt; fail_indent:
+                     out.append(line); continue
+                 in_fail = False
+             if self._PASS.search(s):
+                 continue
+             out.append(line)
+         return &#x27;&#x27;.join(out)</pre>
+        </div>
+        <div class="diff-pane">
+          <div class="pane-header after-header" style="background:#fffbeb">
+            <span>AFTER</span>
+            <span class="char-count" style="color:#f97316">1,339 chars · 334 tokens</span>
+          </div>
+          <pre class="pane-content after-content" style="border-color:#f9731640">diff --git a/ctx/ctx/compress/stages.py b/ctx/ctx/compress/stages.py
+index abc1234..def5678 100644
+--- a/ctx/ctx/compress/stages.py
++++ b/ctx/ctx/compress/stages.py
+@@ -155,12 +155,28 @@ class TestFilter(Stage):
+     name, priority = &quot;test_filter&quot;, 45
+-    _PASS = re.compile(r&#x27;\S+ \.\.\.  ok\s*$|^\s*(ok|PASS|passed)&#x27;, re.I)
++    _PASS = re.compile(
++        r&#x27;\S+ \.\.\. ok\s*$&#x27;
++        r&#x27;|^\s*(ok|PASS|passed|checkmark|✔)\s&#x27;
++        r&#x27;|^tests/\S+::.*\s+PASSED\s*\[.*%\]&#x27;
++        r&#x27;|^running \d+ test&#x27;,
++        re.I,
++    )
+     _FAIL = re.compile(r&#x27;FAIL|ERROR|FAILED|panic&#x27;, re.I)
+-    _SUM  = re.compile(r&#x27;test result:|Tests:\s+\d+&#x27;, re.I)
++    _SUM  = re.compile(
++        r&#x27;test result:|Tests:\s+\d+|Ran \d+ test&#x27;
++        r&#x27;|\d+ (passed|failed|skipped)&#x27;
++        r&#x27;|=+ \d+ passed&#x27;
++        r&#x27;|passed in \d&#x27;,
++        re.I,
++    )
+     def process(self, t, cfg):
+         lines = t.splitlines(keepends=True)
+-        has_markers = any(re.search(r&#x27;\.\.\.  (ok|FAILED)&#x27;, l) for l in lines[:30])
++        has_pytest = any(re.search(r&#x27;PASSED\s*\[.*%\]|passed in \d&#x27;, l) for l in lines[:50])
++        has_markers = any(re.search(r&#x27;\.\.\.  (ok|FAILED)|test result:&#x27;, l) for l in lines[:30])
++        if not has_pytest and not has_markers:
+             return t
+         out, in_fail, fail_indent = [], False, 0
+  [� 16 unchanged lines]</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="card-5">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="cmd-label">$ server.log</span>
+          <span style="background:#fef3c7;color:#b45309;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600">log</span>
+        </div>
+        <div class="card-meta">Log output — repeated lines collapsed, errors preserved</div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric">
+          <div class="metric-val">162</div>
+          <div class="metric-lbl">tokens in</div>
+        </div>
+        <div class="metric-arrow">→</div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f97316">101</div>
+          <div class="metric-lbl">tokens out</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f97316">−61</div>
+          <div class="metric-lbl">saved</div>
+        </div>
+        <div class="metric" style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:200px;height:12px;background:#334155;border-radius:6px;overflow:hidden">
+        <div style="width:75px;height:100%;background:#f97316;border-radius:6px;transition:width 0.3s"></div>
+      </div>
+      <span style="font-weight:700;color:#f97316;min-width:48px">37.7%</span>
+    </div>
+          <div class="metric-lbl" style="margin-top:4px">reduction</div>
+        </div>
+        <div class="metric">
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="background:#f5f3ff;color:#6d28d9;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">ansi_strip</span><span style="background:#fef3c7;color:#b45309;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">log_collapse</span><span style="background:#fce7f3;color:#9d174d;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">condense</span></div>
+          <div class="metric-lbl" style="margin-top:4px">stages applied</div>
+        </div>
+      </div>
+
+      <div class="diff-grid">
+        <div class="diff-pane">
+          <div class="pane-header before-header">
+            <span>BEFORE</span>
+            <span class="char-count">651 chars · 162 tokens</span>
+          </div>
+          <pre class="pane-content before-content">2024-01-15T10:00:01 INFO  Server started on port 8080
+2024-01-15T10:00:02 INFO  Health check OK
+2024-01-15T10:00:03 INFO  Health check OK
+2024-01-15T10:00:04 INFO  Health check OK
+2024-01-15T10:00:05 INFO  Health check OK
+2024-01-15T10:00:06 INFO  Health check OK
+2024-01-15T10:00:07 ERROR Connection refused: db:5432
+2024-01-15T10:00:08 INFO  Health check OK
+2024-01-15T10:00:09 INFO  Health check OK
+2024-01-15T10:00:10 INFO  Health check OK
+2024-01-15T10:00:11 FATAL Database connection pool exhausted
+2024-01-15T10:00:12 INFO  Retrying connection...
+2024-01-15T10:00:13 INFO  Retrying connection...
+2024-01-15T10:00:14 INFO  Retrying connection...</pre>
+        </div>
+        <div class="diff-pane">
+          <div class="pane-header after-header" style="background:#fffbeb">
+            <span>AFTER</span>
+            <span class="char-count" style="color:#f97316">406 chars · 101 tokens</span>
+          </div>
+          <pre class="pane-content after-content" style="border-color:#f9731640">2024-01-15T10:00:01 INFO  Server started on port 8080
+2024-01-15T10:00:02 INFO  Health check OK
+2024-01-15T10:00:03 INFO  Health check OK
+  [� repeated log line �3+]
+2024-01-15T10:00:07 ERROR Connection refused: db:5432
+2024-01-15T10:00:11 FATAL Database connection pool exhausted
+2024-01-15T10:00:12 INFO  Retrying connection...
+2024-01-15T10:00:13 INFO  Retrying connection...
+  [� repeated log line �3+]</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="card-6">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="cmd-label">$ ctx stats</span>
+          <span style="background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600">plain</span>
+        </div>
+        <div class="card-meta">Compression statistics from SQLite store</div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric">
+          <div class="metric-val">194</div>
+          <div class="metric-lbl">tokens in</div>
+        </div>
+        <div class="metric-arrow">→</div>
+        <div class="metric">
+          <div class="metric-val" style="color:#ef4444">194</div>
+          <div class="metric-lbl">tokens out</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:#ef4444">0</div>
+          <div class="metric-lbl">saved</div>
+        </div>
+        <div class="metric" style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:200px;height:12px;background:#334155;border-radius:6px;overflow:hidden">
+        <div style="width:0px;height:100%;background:#ef4444;border-radius:6px;transition:width 0.3s"></div>
+      </div>
+      <span style="font-weight:700;color:#ef4444;min-width:48px">0.0%</span>
+    </div>
+          <div class="metric-lbl" style="margin-top:4px">reduction</div>
+        </div>
+        <div class="metric">
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="color:#475569;font-size:11px">—</span></div>
+          <div class="metric-lbl" style="margin-top:4px">stages applied</div>
+        </div>
+      </div>
+
+      <div class="diff-grid">
+        <div class="diff-pane">
+          <div class="pane-header before-header">
+            <span>BEFORE</span>
+            <span class="char-count">779 chars · 194 tokens</span>
+          </div>
+          <pre class="pane-content before-content">Traceback (most recent call last):
+  File &quot;&lt;frozen runpy&gt;&quot;, line 198, in _run_module_as_main
+  File &quot;&lt;frozen runpy&gt;&quot;, line 88, in _run_code
+  File &quot;d:\input-compressor\ctx\ctx\__main__.py&quot;, line 5, in &lt;module&gt;
+    main()
+  File &quot;d:\input-compressor\ctx\ctx\cli.py&quot;, line 801, in main
+    handler(args)
+  File &quot;d:\input-compressor\ctx\ctx\cli.py&quot;, line 390, in cmd_stats
+    print(&#x27;  \U0001f4ca ctx compression stats&#x27;)
+  File &quot;C:\Users\Admin\AppData\Local\Programs\Python\Python312\Lib\encodings\cp1252.py&quot;, line 19, in encode
+    return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: &#x27;charmap&#x27; codec can&#x27;t encode character &#x27;\U0001f4ca&#x27; in position 2: character maps to &lt;undefined&gt;</pre>
+        </div>
+        <div class="diff-pane">
+          <div class="pane-header after-header" style="background:#fef2f2">
+            <span>AFTER</span>
+            <span class="char-count" style="color:#ef4444">779 chars · 194 tokens</span>
+          </div>
+          <pre class="pane-content after-content" style="border-color:#ef444440">Traceback (most recent call last):
+  File &quot;&lt;frozen runpy&gt;&quot;, line 198, in _run_module_as_main
+  File &quot;&lt;frozen runpy&gt;&quot;, line 88, in _run_code
+  File &quot;d:\input-compressor\ctx\ctx\__main__.py&quot;, line 5, in &lt;module&gt;
+    main()
+  File &quot;d:\input-compressor\ctx\ctx\cli.py&quot;, line 801, in main
+    handler(args)
+  File &quot;d:\input-compressor\ctx\ctx\cli.py&quot;, line 390, in cmd_stats
+    print(&#x27;  \U0001f4ca ctx compression stats&#x27;)
+  File &quot;C:\Users\Admin\AppData\Local\Programs\Python\Python312\Lib\encodings\cp1252.py&quot;, line 19, in encode
+    return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: &#x27;charmap&#x27; codec can&#x27;t encode character &#x27;\U0001f4ca&#x27; in position 2: character maps to &lt;undefined&gt;</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="card-7">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="cmd-label">$ ctx caveman-help</span>
+          <span style="background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600">plain</span>
+        </div>
+        <div class="card-meta">Caveman quick reference — markdown table compressed</div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric">
+          <div class="metric-val">192</div>
+          <div class="metric-lbl">tokens in</div>
+        </div>
+        <div class="metric-arrow">→</div>
+        <div class="metric">
+          <div class="metric-val" style="color:#ef4444">192</div>
+          <div class="metric-lbl">tokens out</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:#ef4444">0</div>
+          <div class="metric-lbl">saved</div>
+        </div>
+        <div class="metric" style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:200px;height:12px;background:#334155;border-radius:6px;overflow:hidden">
+        <div style="width:0px;height:100%;background:#ef4444;border-radius:6px;transition:width 0.3s"></div>
+      </div>
+      <span style="font-weight:700;color:#ef4444;min-width:48px">0.0%</span>
+    </div>
+          <div class="metric-lbl" style="margin-top:4px">reduction</div>
+        </div>
+        <div class="metric">
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="color:#475569;font-size:11px">—</span></div>
+          <div class="metric-lbl" style="margin-top:4px">stages applied</div>
+        </div>
+      </div>
+
+      <div class="diff-grid">
+        <div class="diff-pane">
+          <div class="pane-header before-header">
+            <span>BEFORE</span>
+            <span class="char-count">768 chars · 192 tokens</span>
+          </div>
+          <pre class="pane-content before-content">Traceback (most recent call last):
+  File &quot;&lt;frozen runpy&gt;&quot;, line 198, in _run_module_as_main
+  File &quot;&lt;frozen runpy&gt;&quot;, line 88, in _run_code
+  File &quot;d:\input-compressor\ctx\ctx\__main__.py&quot;, line 5, in &lt;module&gt;
+    main()
+  File &quot;d:\input-compressor\ctx\ctx\cli.py&quot;, line 801, in main
+    handler(args)
+  File &quot;d:\input-compressor\ctx\ctx\cli.py&quot;, line 375, in cmd_caveman_help
+    print(CavemanRules.help_card())
+  File &quot;C:\Users\Admin\AppData\Local\Programs\Python\Python312\Lib\encodings\cp1252.py&quot;, line 19, in encode
+    return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: &#x27;charmap&#x27; codec can&#x27;t encode characters in position 605-607: character maps to &lt;undefined&gt;</pre>
+        </div>
+        <div class="diff-pane">
+          <div class="pane-header after-header" style="background:#fef2f2">
+            <span>AFTER</span>
+            <span class="char-count" style="color:#ef4444">768 chars · 192 tokens</span>
+          </div>
+          <pre class="pane-content after-content" style="border-color:#ef444440">Traceback (most recent call last):
+  File &quot;&lt;frozen runpy&gt;&quot;, line 198, in _run_module_as_main
+  File &quot;&lt;frozen runpy&gt;&quot;, line 88, in _run_code
+  File &quot;d:\input-compressor\ctx\ctx\__main__.py&quot;, line 5, in &lt;module&gt;
+    main()
+  File &quot;d:\input-compressor\ctx\ctx\cli.py&quot;, line 801, in main
+    handler(args)
+  File &quot;d:\input-compressor\ctx\ctx\cli.py&quot;, line 375, in cmd_caveman_help
+    print(CavemanRules.help_card())
+  File &quot;C:\Users\Admin\AppData\Local\Programs\Python\Python312\Lib\encodings\cp1252.py&quot;, line 19, in encode
+    return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: &#x27;charmap&#x27; codec can&#x27;t encode characters in position 605-607: character maps to &lt;undefined&gt;</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="card-8">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="cmd-label">$ ctx compress (2nd call, same input)</span>
+          <span style="background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600">plain</span>
+        </div>
+        <div class="card-meta">Dedup cache — second call returns cached compressed text</div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric">
+          <div class="metric-val">67</div>
+          <div class="metric-lbl">tokens in</div>
+        </div>
+        <div class="metric-arrow">→</div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f97316">51</div>
+          <div class="metric-lbl">tokens out</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f97316">−16</div>
+          <div class="metric-lbl">saved</div>
+        </div>
+        <div class="metric" style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:200px;height:12px;background:#334155;border-radius:6px;overflow:hidden">
+        <div style="width:47px;height:100%;background:#f97316;border-radius:6px;transition:width 0.3s"></div>
+      </div>
+      <span style="font-weight:700;color:#f97316;min-width:48px">23.9%</span>
+    </div>
+          <div class="metric-lbl" style="margin-top:4px">reduction</div>
+        </div>
+        <div class="metric">
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">tabular_collapse</span><span style="background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">whitespace_compact</span></div>
+          <div class="metric-lbl" style="margin-top:4px">stages applied</div>
+        </div>
+      </div>
+
+      <div class="diff-grid">
+        <div class="diff-pane">
+          <div class="pane-header before-header">
+            <span>BEFORE</span>
+            <span class="char-count">269 chars · 67 tokens</span>
+          </div>
+          <pre class="pane-content before-content">On branch main
+Your branch is up to date with &#x27;origin/main&#x27;.
+
+Untracked files:
+  (use &quot;git add &lt;file&gt;...&quot; to include in what will be committed)
+	../.kiro/
+	../caveman/
+	./
+	../mcp-compressor/
+
+nothing added to commit but untracked files present (use &quot;git add&quot; to track)</pre>
+        </div>
+        <div class="diff-pane">
+          <div class="pane-header after-header" style="background:#fffbeb">
+            <span>AFTER</span>
+            <span class="char-count" style="color:#f97316">204 chars · 51 tokens</span>
+          </div>
+          <pre class="pane-content after-content" style="border-color:#f9731640">On branch main
+Your branch is up to date with &#x27;origin/main&#x27;.
+
+Untracked files:
+	../.kiro/
+	../caveman/
+	./
+	../mcp-compressor/
+
+nothing added to commit but untracked files present (use &quot;git add&quot; to track)</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="card-9">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="cmd-label">$ MCP tools/list response</span>
+          <span style="background:#dbeafe;color:#1d4ed8;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600">json</span>
+        </div>
+        <div class="card-meta">MCP tool listing — JSON compacted, nulls stripped</div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric">
+          <div class="metric-val">590</div>
+          <div class="metric-lbl">tokens in</div>
+        </div>
+        <div class="metric-arrow">→</div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f59e0b">336</div>
+          <div class="metric-lbl">tokens out</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val" style="color:#f59e0b">−254</div>
+          <div class="metric-lbl">saved</div>
+        </div>
+        <div class="metric" style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:200px;height:12px;background:#334155;border-radius:6px;overflow:hidden">
+        <div style="width:86px;height:100%;background:#f59e0b;border-radius:6px;transition:width 0.3s"></div>
+      </div>
+      <span style="font-weight:700;color:#f59e0b;min-width:48px">43.1%</span>
+    </div>
+          <div class="metric-lbl" style="margin-top:4px">reduction</div>
+        </div>
+        <div class="metric">
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><span style="background:#dbeafe;color:#1d4ed8;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">json_compact</span><span style="background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;font-family:monospace">whitespace_compact</span></div>
+          <div class="metric-lbl" style="margin-top:4px">stages applied</div>
+        </div>
+      </div>
+
+      <div class="diff-grid">
+        <div class="diff-pane">
+          <div class="pane-header before-header">
+            <span>BEFORE</span>
+            <span class="char-count">2,363 chars · 590 tokens</span>
+          </div>
+          <pre class="pane-content before-content">{
+  &quot;tools&quot;: [
+    {
+      &quot;name&quot;: &quot;ctx_read_file&quot;,
+      &quot;description&quot;: &quot;Read a file and return compressed content. Repeated reads return a ref token.&quot;,
+      &quot;inputSchema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;properties&quot;: {
+          &quot;path&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;description&quot;: &quot;Absolute or relative file path&quot;
+          },
+          &quot;no_cache&quot;: {
+            &quot;type&quot;: &quot;boolean&quot;,
+            &quot;description&quot;: &quot;Bypass dedup cache&quot;,
+            &quot;default&quot;: false
+          }
+        },
+        &quot;required&quot;: [
+          &quot;path&quot;
+        ]
+      }
+    },
+    {
+      &quot;name&quot;: &quot;ctx_run_command&quot;,
+      &quot;description&quot;: &quot;Run a shell command and return compressed output.&quot;,
+      &quot;inputSchema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;properties&quot;: {
+          &quot;command&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;description&quot;: &quot;Shell command to run&quot;
+          },
+          &quot;cwd&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;description&quot;: &quot;Working directory&quot;
+          },
+          &quot;no_cache&quot;: {
+            &quot;type&quot;: &quot;boolean&quot;,
+            &quot;default&quot;: false
+          }
+        },
+        &quot;required&quot;: [
+          &quot;command&quot;
+        ]
+      }
+    },
+    {
+      &quot;name&quot;: &quot;ctx_compress&quot;,
+      &quot;description&quot;: &quot;Compress arbitrary text through the ctx pipeline.&quot;,
+      &quot;inputSchema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;properties&quot;: {
+          &quot;text&quot;: {
+            &quot;type&quot;: &quot;string&quot;
+          },
+          &quot;mode&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;enum&quot;: [
+              &quot;safe&quot;,
+              &quot;default&quot;,
+              &quot;aggressive&quot;
+            ],
+            &quot;default&quot;: &quot;default&quot;
+          },
+          &quot;no_cache&quot;: {
+            &quot;type&quot;: &quot;boolean&quot;,
+            &quot;default&quot;: false
+          }
+        },
+        &quot;required&quot;: [
+          &quot;text&quot;
+        ]
+      }
+    },
+    {
+      &quot;name&quot;: &quot;ctx_expand_ref&quot;,
+      &quot;description&quot;: &quot;Expand a ref dedup token back to original content.&quot;,
+      &quot;inputSchema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;properties&quot;: {
+          &quot;ref&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;description&quot;: &quot;Hash prefix or full ref token&quot;
+          }
+        },
+        &quot;required&quot;: [
+          &quot;ref&quot;
+        ]
+      }
+    },
+    {
+      &quot;name&quot;: &quot;ctx_stats&quot;,
+      &quot;description&quot;: &quot;Return compression statistics for the current session.&quot;,
+      &quot;inputSchema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;properties&quot;: {}
+      }
+    }
+  ]
+}</pre>
+        </div>
+        <div class="diff-pane">
+          <div class="pane-header after-header" style="background:#f0fdf4">
+            <span>AFTER</span>
+            <span class="char-count" style="color:#f59e0b">1,347 chars · 336 tokens</span>
+          </div>
+          <pre class="pane-content after-content" style="border-color:#f59e0b40">{&quot;tools&quot;:[{&quot;name&quot;:&quot;ctx_read_file&quot;,&quot;description&quot;:&quot;Read a file and return compressed content. Repeated reads return a ref token.&quot;,&quot;inputSchema&quot;:{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;path&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;description&quot;:&quot;Absolute or relative file path&quot;},&quot;no_cache&quot;:{&quot;type&quot;:&quot;boolean&quot;,&quot;description&quot;:&quot;Bypass dedup cache&quot;,&quot;default&quot;:false}},&quot;required&quot;:[&quot;path&quot;]}},{&quot;name&quot;:&quot;ctx_run_command&quot;,&quot;description&quot;:&quot;Run a shell command and return compressed output.&quot;,&quot;inputSchema&quot;:{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;command&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;description&quot;:&quot;Shell command to run&quot;},&quot;cwd&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;description&quot;:&quot;Working directory&quot;},&quot;no_cache&quot;:{&quot;type&quot;:&quot;boolean&quot;,&quot;default&quot;:false}},&quot;required&quot;:[&quot;command&quot;]}},{&quot;name&quot;:&quot;ctx_compress&quot;,&quot;description&quot;:&quot;Compress arbitrary text through the ctx pipeline.&quot;,&quot;inputSchema&quot;:{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;text&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;mode&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;enum&quot;:[&quot;safe&quot;,&quot;default&quot;,&quot;aggressive&quot;],&quot;default&quot;:&quot;default&quot;},&quot;no_cache&quot;:{&quot;type&quot;:&quot;boolean&quot;,&quot;default&quot;:false}},&quot;required&quot;:[&quot;text&quot;]}},{&quot;name&quot;:&quot;ctx_expand_ref&quot;,&quot;description&quot;:&quot;Expand a ref dedup token back to original content.&quot;,&quot;inputSchema&quot;:{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;ref&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;description&quot;:&quot;Hash prefix or full ref token&quot;}},&quot;required&quot;:[&quot;ref&quot;]}},{&quot;name&quot;:&quot;ctx_stats&quot;,&quot;description&quot;:&quot;Return compression statistics for the current session.&quot;,&quot;inputSchema&quot;:{&quot;type&quot;:&quot;object&quot;}}]}</pre>
+        </div>
+      </div>
+    </div>
+
+</div>
+
+<div class="footer">
+  ctx v1.0.0 · sqz-py + mcp-compressor + caveman → unified Python package · zero external deps · 2026-05-24 00:31:51
+</div>
+
+</body>
+</html>
